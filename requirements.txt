@@ -1,0 +1,5 @@
+# NeonClock dependencies. Install once:  pip install -r requirements.txt
+# Lower bounds only; IT can pin exact versions + hashes for their environment:
+#   pip install --require-hashes -r requirements.lock   (generate with pip-compile --generate-hashes)
+PySide6>=6.7
+Pillow>=10.3.0

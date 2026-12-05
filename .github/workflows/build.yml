@@ -1,0 +1,46 @@
+name: Build NeonClock.exe
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt pyinstaller
+
+      - name: Bundle the Montserrat ExtraBold font (SIL Open Font License)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force fonts | Out-Null
+          Invoke-WebRequest https://github.com/JulietaUla/Montserrat/raw/master/fonts/ttf/Montserrat-ExtraBold.ttf -OutFile fonts/Montserrat-ExtraBold.ttf
+
+      - name: Build a single-file exe
+        run: pyinstaller --noconfirm --onefile --windowed --name NeonClock --icon neonclock.ico --add-data "fonts;fonts" neonclock.pyw
+
+      - name: Attach to the release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/NeonClock.exe
+            neonclock.pyw
+            requirements.txt
+
+      - name: Keep the exe as a build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NeonClock
+          path: dist/NeonClock.exe

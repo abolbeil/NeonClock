@@ -573,8 +573,49 @@ def autostart_enabled():
         return False
 
 
+def _is_admin():
+    try:
+        return bool(ctypes.windll.shell32.IsUserAnAdmin())
+    except Exception:
+        return False
+
+
+def other_users_profile(path):
+    """True when `path` is inside a DIFFERENT Windows user's profile (C:\\Users\\<someone else>\\...)."""
+    if sys.platform != "win32" or not path:
+        return False
+    me = os.path.normcase(os.path.abspath(os.environ.get("USERPROFILE", os.path.expanduser("~"))))
+    users = os.path.dirname(me)
+    p = os.path.normcase(os.path.abspath(path))
+    if not p.startswith(users + os.sep):
+        return False
+    return not (p == me or p.startswith(me + os.sep))
+
+
+def repair_autostart():
+    """Remove a "Start with Windows" entry that points at a missing program or into another user's profile
+    (for example after that Windows account was deleted). Never raises."""
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0,
+                            winreg.KEY_SET_VALUE | winreg.KEY_QUERY_VALUE) as k:
+            try:
+                cmd = winreg.QueryValueEx(k, APP)[0].strip()
+            except FileNotFoundError:
+                return
+            target = cmd[1:].split('"', 1)[0] if cmd.startswith('"') else cmd.split(" ", 1)[0]
+            if not os.path.exists(target) or other_users_profile(target):
+                winreg.DeleteValue(k, APP)
+    except Exception:
+        pass
+
+
 def set_autostart(on):
     import winreg
+    if on and (_is_admin() or other_users_profile(sys.executable if getattr(sys, "frozen", False)
+                                                    else os.path.abspath(__file__))):
+        # never tie NeonClock to another Windows account: an elevated copy may be another user
+        raise ValueError("Start with Windows can't be set from an administrator copy or another user's folder")
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as k:
         if on and getattr(sys, "frozen", False):  # packaged NeonClock.exe: start the exe itself
             exe = sys.executable
@@ -1134,6 +1175,7 @@ class Clock(QWidget):
 
 
 def main():
+    repair_autostart()            # drop an entry for a deleted account or a moved program
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
     app.setStyleSheet(STYLE)

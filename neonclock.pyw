@@ -32,10 +32,15 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-# SECURITY: never import modules from the script's own folder or the working directory
-# (stops a planted PIL.py / PySide6.py next to this file from running as us).
-_drop = {os.path.normcase(HERE), os.path.normcase(os.getcwd()), ""}
-sys.path[:] = [p for p in sys.path if os.path.normcase(os.path.abspath(p) if p else "") not in _drop]
+# SECURITY: when run as a script, never import modules from the script's own folder or the working
+# directory (stops a planted PIL.py / PySide6.py next to this file from running as us).
+# Not in the packaged NeonClock.exe: there HERE is the exe's own unpacked bundle, which is where its Pillow and
+# PySide6 live, and a frozen exe never imports from the working directory anyway. (2.0.2: filtering it there
+# hid the bundled Pillow, so NeonClock.exe said "NeonClock needs these Python packages: Pillow".)
+SELFTEST = os.environ.get("NEONCLOCK_SELFTEST") == "1"   # the release build starts the exe once with this set
+if not getattr(sys, "frozen", False):
+    _drop = {os.path.normcase(HERE), os.path.normcase(os.getcwd()), ""}
+    sys.path[:] = [p for p in sys.path if os.path.normcase(os.path.abspath(p) if p else "") not in _drop]
 
 
 def _check_deps():
@@ -47,6 +52,8 @@ def _check_deps():
     msg = ("NeonClock needs these Python packages:\n\n    " + "\n    ".join(missing) +
            "\n\nInstall them (once) from Command Prompt:\n\n    pip install -r requirements.txt\n\n"
            "or:   pip install " + " ".join(missing))
+    if SELFTEST:
+        sys.exit(3)
     if os.name == "nt":
         ctypes.windll.user32.MessageBoxW(0, msg, "NeonClock", 0x10)
     else:
@@ -488,6 +495,11 @@ from PySide6.QtGui import QColor, QGuiApplication, QIcon, QImage, QPainter, QPen
 from PySide6.QtWidgets import (QApplication, QColorDialog, QDialog, QFormLayout, QLabel, QMenu,  # noqa: E402
                                QMessageBox, QPushButton, QSlider, QSystemTrayIcon, QTimeEdit,
                                QVBoxLayout, QWidget)
+
+if SELFTEST:   # release check: Pillow and PySide6 load, the bundled font is found, a glyph renders
+    _f = next((f for f in _FONTS if f[0] == "Montserrat ExtraBold"), None)
+    ImageFont.truetype(_f[1], 40).getbbox("12:34") if _f else None
+    sys.exit(0 if _f or not getattr(sys, "frozen", False) else 4)
 
 STYLE = """
 QMenu{background:#10131c;color:#dfe6f5;border:1px solid #2a3350;padding:6px;font-size:13px}

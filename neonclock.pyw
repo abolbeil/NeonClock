@@ -286,13 +286,14 @@ def neon_glyph(text, font, neon, gr, strength=1.0, core_mix=0.82):
                            mid.point(lambda v: min(255, int(v * 0.95 * strength)))),
             tight.point(lambda v: min(255, int(v * 0.85 * strength))))
         out.putalpha(a)
-    sw = max(1, int(round(font.size * 0.014)))
-    rim = Image.new("L", (w, h), 0)
-    ImageDraw.Draw(rim).text((ox, oy), text, font=font, fill=255, anchor="ls",
-                             stroke_width=sw, stroke_fill=255)
-    rim_layer = Image.new("RGBA", (w, h), rgb(neon) + (0,))
-    rim_layer.putalpha(rim)
-    out = Image.alpha_composite(out, rim_layer)
+    if strength > 0:  # neon rim for the big glyphs; plain text lines (date, Hijri, zone) stay crisp
+        sw = max(1, int(round(font.size * 0.014)))
+        rim = Image.new("L", (w, h), 0)
+        ImageDraw.Draw(rim).text((ox, oy), text, font=font, fill=255, anchor="ls",
+                                 stroke_width=sw, stroke_fill=255)
+        rim_layer = Image.new("RGBA", (w, h), rgb(neon) + (0,))
+        rim_layer.putalpha(rim)
+        out = Image.alpha_composite(out, rim_layer)
     core = Image.new("RGBA", (w, h), rgb(mix(neon, "#ffffff", core_mix)) + (0,))
     core.putalpha(mask)
     out = Image.alpha_composite(out, core)
@@ -823,7 +824,8 @@ class Clock(QWidget):
             if t == "glyph":
                 pm, ax, ay = self.pix(it["key"])
                 p.setOpacity(it["alpha"])
-                p.drawPixmap(QPointF(it["x"] - ax, it["y"] - ay), pm)
+                d = self.dpr or 1.0  # land on whole device pixels: no half-pixel smoothing
+                p.drawPixmap(QPointF(round((it["x"] - ax) * d) / d, round((it["y"] - ay) * d) / d), pm)
                 p.setOpacity(1.0)
             elif t == "rrect":
                 self._rrect(p, it["x"], it["y"], it["w"], it["h"], it["r"], it["fill"], it["line"],

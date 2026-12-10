@@ -38,6 +38,7 @@ Optional: put `Montserrat-ExtraBold.ttf` next to the script, or in a `fonts` fol
 - Ten themes: Cyan, Electric Blue, Magenta, Lime, Amber, Violet, Red, Ice, Rainbow, or a custom colour
 - Adjustable scale, opacity and glow, plus an optional glass card
 - Snap to any corner, pin on top, click-through, start with Windows
+- Setup files: download a look from [abolbeil.com/neonclock](https://abolbeil.com/neonclock) and drop it on the clock (or right-click → Load setup file…); share yours with Save setup file…
 
 ## Mouse and hotkeys
 
@@ -46,6 +47,7 @@ Optional: put `Montserrat-ExtraBold.ttf` next to the script, or in a `fonts` fol
 | Drag | Move the clock |
 | Scroll / Shift + scroll | Resize / change opacity |
 | Right-click | Full menu (also on the tray icon) |
+| Drop a setup `.json` on the clock | Use that look (position stays) |
 | `Ctrl+Alt+C` | Click-through on / off |
 | `Ctrl+Alt+H` | Hide / show |
 | `Ctrl+Alt+M` | Milliseconds on / off |

@@ -198,6 +198,33 @@ def sanitize_cfg(raw):
     return cfg
 
 
+# setup files: a look shared from the website ("Download this setup") or saved by another clock.
+# Only look settings travel; where the clock sits, click-through and pin stay as they are.
+SETUP_SKIP = ("x", "y", "click_through", "pin")
+SETUP_SNAPS = ("tl", "tr", "bl", "br")
+
+
+def setup_from_raw(raw, current):
+    """Merge an untrusted setup dict into the current config; None if it is not a NeonClock setup."""
+    if not isinstance(raw, dict) or raw.get("app") != APP:
+        return None
+    merged = dict(current)
+    for k in DEFAULTS:
+        if k not in SETUP_SKIP and k in raw:
+            merged[k] = raw[k]
+    merged["defaults_rev"] = DEFAULTS_REV  # a shared look is used as it is, never migrated
+    cfg = sanitize_cfg(merged)
+    for k in SETUP_SKIP:
+        cfg[k] = current.get(k, DEFAULTS[k])
+    return cfg
+
+
+def setup_to_raw(cfg):
+    out = dict(app=APP, setup=1)
+    out.update({k: cfg[k] for k in DEFAULTS if k not in SETUP_SKIP})
+    return out
+
+
 def load_cfg():
     try:
         with open(CFG_PATH, "r", encoding="utf-8") as f:
@@ -505,7 +532,7 @@ def build_layout(cfg, now, dpr, st):
 # ==== QT PART ====================================================================
 from PySide6.QtCore import QAbstractNativeEventFilter, QPointF, QRectF, Qt, QTime, QTimer  # noqa: E402
 from PySide6.QtGui import QColor, QGuiApplication, QIcon, QImage, QPainter, QPen, QPixmap  # noqa: E402
-from PySide6.QtWidgets import (QApplication, QColorDialog, QDialog, QFormLayout, QLabel, QMenu,  # noqa: E402
+from PySide6.QtWidgets import (QApplication, QColorDialog, QDialog, QFileDialog, QFormLayout, QLabel, QMenu,  # noqa: E402
                                QMessageBox, QPushButton, QSlider, QSystemTrayIcon, QTimeEdit,
                                QVBoxLayout, QWidget)
 
@@ -695,6 +722,7 @@ class Clock(QWidget):
 
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+        self.setAcceptDrops(True)  # drop a setup file (.json) on the clock to use it
         self.apply_flags(show=False)
         self.setCursor(Qt.CursorShape.OpenHandCursor)
 
@@ -1043,6 +1071,8 @@ class Clock(QWidget):
         if os.name == "nt":
             add(m, "Start with Windows", self.toggle_autostart, autostart_enabled())
         m.addSeparator()
+        add(m, "Load setup file…   (or drop it on the clock)", self.pick_setup)
+        add(m, "Save setup file…", self.save_setup)
         add(m, "Reset settings", self.reset)
         add(m, "Exit", self.quit)
 
@@ -1122,6 +1152,76 @@ class Clock(QWidget):
             set_autostart(not autostart_enabled())
         except Exception as ex:
             QMessageBox.warning(None, APP, f"Could not change startup setting:\n{ex}")
+
+    # ------------------------------------------------------------ setup files
+    @staticmethod
+    def _setup_path(e):
+        md = e.mimeData()
+        if md.hasUrls() and len(md.urls()) == 1:
+            u = md.urls()[0]
+            if u.isLocalFile() and u.toLocalFile().lower().endswith(".json"):
+                return u.toLocalFile()
+        return None
+
+    def dragEnterEvent(self, e):
+        if self._setup_path(e):
+            e.acceptProposedAction()
+
+    def dragMoveEvent(self, e):
+        if self._setup_path(e):
+            e.acceptProposedAction()
+
+    def dropEvent(self, e):
+        path = self._setup_path(e)
+        if path:
+            e.acceptProposedAction()
+            QTimer.singleShot(0, lambda: self.load_setup(path))
+
+    def _setup_dir(self):
+        home = os.path.expanduser("~")
+        for d in (os.path.join(home, "Downloads"), os.path.join(home, "Desktop"), home):
+            if os.path.isdir(d):
+                return d
+        return home
+
+    def pick_setup(self):
+        path, _ = QFileDialog.getOpenFileName(None, "Load a NeonClock setup", self._setup_dir(),
+                                              "NeonClock setup (*.json)")
+        if path:
+            self.load_setup(path)
+
+    def load_setup(self, path):
+        raw = None
+        try:
+            if os.path.getsize(path) <= 65536:
+                with open(path, "rb") as f:
+                    raw = json.loads(f.read(65537).decode("utf-8-sig"))
+        except Exception:
+            raw = None
+        cfg = setup_from_raw(raw, self.cfg)
+        if cfg is None:
+            QMessageBox.warning(None, APP, "This file is not a NeonClock setup.")
+            return
+        self.cfg.clear()
+        self.cfg.update(cfg)
+        self.st["prev"] = {}
+        self.apply()
+        if isinstance(raw, dict) and raw.get("snap") in SETUP_SNAPS:
+            self.snap(raw["snap"])
+
+    def save_setup(self):
+        path, _ = QFileDialog.getSaveFileName(None, "Save this NeonClock setup",
+                                              os.path.join(self._setup_dir(), "neonclock-setup.json"),
+                                              "NeonClock setup (*.json)")
+        if not path:
+            return
+        if not path.lower().endswith(".json"):
+            path += ".json"
+        try:
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(setup_to_raw(self.cfg), f, indent=2)
+        except Exception as ex:
+            QMessageBox.warning(None, APP, f"Could not save the setup:\n{ex}")
 
     def reset(self):
         x, y = self.cfg["x"], self.cfg["y"]

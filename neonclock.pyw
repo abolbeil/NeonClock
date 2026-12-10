@@ -71,11 +71,17 @@ CFG_PATH = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), APP,
 DEFAULTS = dict(
     x=None, y=None, scale=1.0, opacity=1.0,
     seconds=True, ms=False, ms_digits=3, h24=False, ampm=True,
-    pulse=False, fade=True, bar_mode="minute", bar_color="", bar_start="08:00:00", bar_end="16:00:00", date=True, hijri=False, hijri_offset=0, tz_label=True, bar=True,
-    glow=True, glow_size=1.0, card=False,
-    theme="Cyan", custom="#00e5ff", font="auto", tz="local", click_through=False,
+    pulse=True, fade=True, bar_mode="minute", bar_color="#ff2d55", bar_start="08:00:00", bar_end="16:00:00", date=False, hijri=False, hijri_offset=0, tz_label=False, bar=True,
+    glow=True, glow_size=0.49, card=True,
+    theme="Electric Blue", custom="#00e5ff", font="auto", tz="local", click_through=False,
     pin=True,  # always on top (the default, same as before)
 )
+
+# 2.0.3 changed the default look (Electric Blue in a glass card, red bar, no date line).
+# A config saved by an older version holds every setting, so a look setting that still has
+# its OLD default is moved to the new default once; anything the user changed is kept.
+DEFAULTS_REV = 2
+_OLD_LOOK = dict(theme="Cyan", card=False, date=True, tz_label=True, bar_color="", glow_size=1.0, pulse=False)
 
 THEMES = {
     "Cyan":          dict(neon="#00e5ff", sub="#8fe9f7", card="#04141c"),
@@ -183,6 +189,12 @@ def sanitize_cfg(raw):
         if isinstance(v, str) and _HMS.match(v):
             parts = [int(t) for t in v.split(":")] + [0, 0]
             cfg[k] = "%02d:%02d:%02d" % tuple(parts[:3])
+    rev = raw.get("defaults_rev")
+    if not (isinstance(rev, int) and not isinstance(rev, bool) and rev >= DEFAULTS_REV):
+        for k, old in _OLD_LOOK.items():
+            if cfg[k] == old:
+                cfg[k] = DEFAULTS[k]
+    cfg["defaults_rev"] = DEFAULTS_REV
     return cfg
 
 
@@ -191,7 +203,7 @@ def load_cfg():
         with open(CFG_PATH, "r", encoding="utf-8") as f:
             return sanitize_cfg(json.loads(f.read(65536)))
     except Exception:
-        return dict(DEFAULTS)
+        return dict(DEFAULTS, defaults_rev=DEFAULTS_REV)
 
 
 # ------------------------------------------------------------------ fonts
